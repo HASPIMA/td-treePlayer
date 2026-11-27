@@ -22,7 +22,6 @@
 
 #define DF_TX_PIN   43   // ESP32 TX -> DFPlayer RX (through 1k resistor)
 #define DF_RX_PIN   44   // ESP32 RX <- DFPlayer TX
-#define TRACK_COUNT 5    // number of files in /MP3
 
 HardwareSerial dfSerial(1);
 DFRobotDFPlayerMini player;
@@ -34,8 +33,13 @@ unsigned long lastPlayMs = 0;
 void printDetail(uint8_t type, int value);
 
 void playTrack(int n) {
-  if (n > TRACK_COUNT) n = 1;
-  if (n < 1) n = TRACK_COUNT;
+  int totalFiles = player.readFileCounts();
+  
+  Serial.printf("Count: %d | n: %d\n", totalFiles, n);
+
+  if (n > totalFiles) n = 1;
+  if (n < 1) n = totalFiles;
+
   currentTrack = n;
   lastPlayMs = millis();
   player.playMp3Folder(n);       // plays /MP3/NNNN.mp3
