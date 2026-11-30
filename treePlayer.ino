@@ -1,13 +1,24 @@
 /*
-  ESP32-S3 SuperMini + DFPlayer Mini (MP3-TF-16P V3.0)
-  Library: DFRobotDFPlayerMini
+  ESP32-S3 SuperMini + DFPlayer Mini (MP3-TF-16P V3.0) + audio-reactive WS2812B
+  Libraries: DFRobotDFPlayerMini, Adafruit NeoPixel
 
   Wiring:
-    ESP32 TX (GPIO43) -> 1k resistor -> DFPlayer RX
-    ESP32 RX (GPIO44) <- DFPlayer TX
-    ESP32 5V          -> DFPlayer VCC
-    ESP32 GND         -> DFPlayer GND
-    Speaker (8 ohm)   -> DFPlayer SPK1 and SPK2
+    DFPlayer link (UART):
+      ESP32 TX (GPIO43) -> 1k resistor -> DFPlayer RX
+      ESP32 RX (GPIO44) <- DFPlayer TX
+      ESP32 5V          -> DFPlayer VCC
+      ESP32 GND         -> DFPlayer GND
+      Speaker (8 ohm)   -> DFPlayer SPK1 and SPK2
+
+    Audio tap (GPIO7 = ADC1_CH6):
+      DFPlayer DAC_L -> 1-10uF cap -> node A
+      node A -> 10k -> 3V3
+      node A -> 10k -> GND            (bias the signal to ~1.65 V)
+      node A -> 1k   -> GPIO7
+
+    WS2812B strip:
+      GPIO8 -> 330 ohm -> DIN
+      5V -> strip +5V (1000uF cap across 5V/GND at the strip), GND -> GND
 
   SD card (FAT32): /MP3/0001.mp3 ... /MP3/NNNN.mp3
 
@@ -18,16 +29,19 @@
   FreeRTOS tasks:
     player  (core 1) - owns the DFPlayer: runs commands from its queue, polls module events
     console (core 0) - reads Serial and posts commands to the player queue
+    leds    (core 0) - samples the DFPlayer's analog output and drives the LED strip
 */
 
 #include <Arduino.h>
 #include "config.h"
 #include "player.h"
 #include "console.h"
+#include "leds.h"
 
 // ---------- Hardware ----------
 HardwareSerial dfSerial(1);
 DFRobotDFPlayerMini dfPlayer;
+Adafruit_NeoPixel strip(NUM_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
 
 // ---------- Queues ----------
 QueueHandle_t playerQueue = nullptr;
@@ -43,9 +57,11 @@ PlayerState playerState = {
 // ---------- Task handles & arguments (must outlive the tasks) ----------
 TaskHandle_t playerTaskHandle = nullptr;
 TaskHandle_t consoleTaskHandle = nullptr;
+TaskHandle_t ledsTaskHandle = nullptr;
 
 PlayerTaskArgs playerArgs = { nullptr, &dfSerial, &dfPlayer, &playerState };
 ConsoleTaskArgs consoleArgs = { nullptr };
+LedsTaskArgs ledsArgs = { &strip };
 
 static void halt(const __FlashStringHelper* msg) {
   Serial.println(msg);
@@ -87,6 +103,18 @@ void setup() {
                             CONSOLE_TASK_CORE)
     != pdPASS) {
     halt(F("Failed to start console task!"));
+  }
+
+  if (
+    xTaskCreatePinnedToCore(ledsTask,
+                            "leds",
+                            LEDS_TASK_STACK,
+                            &ledsArgs,
+                            LEDS_TASK_PRIORITY,
+                            &ledsTaskHandle,
+                            LEDS_TASK_CORE)
+    != pdPASS) {
+    halt(F("Failed to start LEDs task!"));
   }
 }
 
