@@ -29,7 +29,8 @@
   FreeRTOS tasks:
     player  (core 1) - owns the DFPlayer: runs commands from its queue, polls module events
     console (core 0) - reads Serial and posts commands to the player queue
-    leds    (core 0) - samples the DFPlayer's analog output and drives the LED strip
+    leds    (core 0) - samples the DFPlayer's analog output and drives the LED strip;
+                       the player posts playback events (play/pause/volume) to its queue
 */
 
 #include <Arduino.h>
@@ -45,6 +46,7 @@ Adafruit_NeoPixel strip(NUM_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
 
 // ---------- Queues ----------
 QueueHandle_t playerQueue = nullptr;
+QueueHandle_t ledsQueue = nullptr;
 
 // ---------- State ----------
 PlayerState playerState = {
@@ -59,9 +61,9 @@ TaskHandle_t playerTaskHandle = nullptr;
 TaskHandle_t consoleTaskHandle = nullptr;
 TaskHandle_t ledsTaskHandle = nullptr;
 
-PlayerTaskArgs playerArgs = { nullptr, &dfSerial, &dfPlayer, &playerState };
+PlayerTaskArgs playerArgs = { nullptr, &dfSerial, &dfPlayer, &playerState, nullptr };
 ConsoleTaskArgs consoleArgs = { nullptr };
-LedsTaskArgs ledsArgs = { &strip };
+LedsTaskArgs ledsArgs = { &strip, nullptr };
 
 static void halt(const __FlashStringHelper* msg) {
   Serial.println(msg);
@@ -77,8 +79,13 @@ void setup() {
   playerQueue = xQueueCreate(PLAYER_QUEUE_LEN, sizeof(PlayerCmd));
   if (!playerQueue) halt(F("Failed to create player queue!"));
 
+  ledsQueue = xQueueCreate(LEDS_QUEUE_LEN, sizeof(LedsEvent));
+  if (!ledsQueue) halt(F("Failed to create LEDs queue!"));
+
   playerArgs.cmdQueue = playerQueue;
+  playerArgs.ledsQueue = ledsQueue;
   consoleArgs.playerQueue = playerQueue;
+  ledsArgs.eventQueue = ledsQueue;
 
   // Tasks
   if (

@@ -1,5 +1,6 @@
 #include "player.h"
 #include "config.h"
+#include "leds.h"
 
 // ---------- Helpers ----------
 static void playTrack(PlayerTaskArgs& a, int n) {
@@ -10,12 +11,14 @@ static void playTrack(PlayerTaskArgs& a, int n) {
   s.currentTrack = n;
   s.lastPlayMs = millis();
   a.dfPlayer->playMp3Folder(n);   // plays /MP3/NNNN.mp3
+  ledsSend(a.ledsQueue, LedsEvent::Playing);
   Serial.printf("Playing /MP3/%04d.mp3 (%d/%d)\n", n, n, s.trackCount);
 }
 
 static void setVolume(PlayerTaskArgs& a, int v) {
   a.state->volume = constrain(v, 0, 30);
   a.dfPlayer->volume(a.state->volume);
+  ledsSend(a.ledsQueue, LedsEvent::VolumeChanged);
   Serial.printf("Volume: %d\n", a.state->volume);
 }
 
@@ -60,8 +63,14 @@ static void handleCommand(PlayerTaskArgs& a, const PlayerCmd& cmd) {
   switch (cmd.type) {
     case PlayerCmdType::Next:       playTrack(a, s.currentTrack + 1);    break;
     case PlayerCmdType::Prev:       playTrack(a, s.currentTrack - 1);    break;
-    case PlayerCmdType::Pause:      a.dfPlayer->pause();                 break;
-    case PlayerCmdType::Resume:     a.dfPlayer->start();                 break;
+    case PlayerCmdType::Pause:
+      a.dfPlayer->pause();
+      ledsSend(a.ledsQueue, LedsEvent::Paused);
+      break;
+    case PlayerCmdType::Resume:
+      a.dfPlayer->start();
+      ledsSend(a.ledsQueue, LedsEvent::Playing);
+      break;
     case PlayerCmdType::VolumeUp:   setVolume(a, s.volume + VOLUME_STEP); break;
     case PlayerCmdType::VolumeDown: setVolume(a, s.volume - VOLUME_STEP); break;
     case PlayerCmdType::PlayTrack:  playTrack(a, cmd.arg);               break;

@@ -35,6 +35,7 @@ struct PlayerTaskArgs {
   HardwareSerial* serial;
   DFRobotDFPlayerMini* dfPlayer;
   PlayerState* state;
+  QueueHandle_t ledsQueue;   // playback events for the LED task (may be nullptr)
 };
 
 // FreeRTOS task entry. pvParameters must point to a PlayerTaskArgs.
