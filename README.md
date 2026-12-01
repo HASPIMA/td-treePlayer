@@ -5,6 +5,25 @@ MP3 player with audio-reactive LEDs, built on an **ESP32-S3 SuperMini** and a
 strip shows a VU bar that follows the music and changes color on every bass
 beat. Playback is controlled with single-key commands over USB serial.
 
+## Table of contents
+
+- [Tree Player](#tree-player)
+  - [Table of contents](#table-of-contents)
+  - [Hardware](#hardware)
+    - [Wiring](#wiring)
+      - [DFPlayer (UART1, 9600 baud)](#dfplayer-uart1-9600-baud)
+      - [Audio tap (GPIO7 = ADC1\_CH6)](#audio-tap-gpio7--adc1_ch6)
+      - [WS2812B strip](#ws2812b-strip)
+  - [SD card layout](#sd-card-layout)
+  - [Building and uploading](#building-and-uploading)
+  - [Usage](#usage)
+  - [How it works](#how-it-works)
+    - [Audio analysis (`leds.cpp`)](#audio-analysis-ledscpp)
+  - [Configuration](#configuration)
+    - [Tuning tips](#tuning-tips)
+  - [Troubleshooting](#troubleshooting)
+  - [Files](#files)
+
 ## Hardware
 
 | Part | Notes |
