@@ -3,7 +3,8 @@
 MP3 player with audio-reactive LEDs, built on an **ESP32-S3 SuperMini** and a
 **DFPlayer Mini (MP3-TF-16P V3.0)**. Songs play from an SD card. A WS2812B
 strip shows a VU bar that follows the music and changes color on every bass
-beat. Playback is controlled with single-key commands over USB serial.
+beat. Playback is controlled with single-key commands over USB serial or
+with the wireless [`esp_remote`](../esp_remote) over ESP-NOW.
 
 ## Table of contents
 
@@ -17,6 +18,7 @@ beat. Playback is controlled with single-key commands over USB serial.
   - [SD card layout](#sd-card-layout)
   - [Building and uploading](#building-and-uploading)
   - [Usage](#usage)
+  - [Remote control (ESP-NOW)](#remote-control-esp-now)
   - [How it works](#how-it-works)
     - [Audio analysis (`leds.cpp`)](#audio-analysis-ledscpp)
   - [Configuration](#configuration)
@@ -115,16 +117,62 @@ Open a serial terminal at **115200 baud** and send single characters:
 When a track ends, the next one starts automatically, wrapping around after
 the last.
 
+## Remote control (ESP-NOW)
+
+The `esp_remote` board sends the same commands wirelessly. This firmware is
+the source of truth for what can be sent: `remote_protocol.h` lists only
+commands the player implements, and the remote keeps an identical copy of it.
+
+At boot the player prints its MAC:
+
+```text
+ESP-NOW ready. Tree player MAC (RECEIVER_MAC on the remote): A4:CF:12:34:56:78
+```
+
+Put that address in `RECEIVER_MAC` in `esp_remote.ino`.
+
+Each packet is 4 bytes:
+
+| Byte | Field | Meaning |
+| --- | --- | --- |
+| 0 | `cmd` | `RemoteCmd` code (table below) |
+| 1 | `seq` | Sender's packet counter (wraps after 255) |
+| 2-3 | `arg` | `int16_t`, little-endian; track number for `PLAY_TRACK`, 0 otherwise |
+
+| Code | `RemoteCmd` | Player command |
+| --- | --- | --- |
+| 1 | `REMOTE_CMD_NEXT` | `Next` |
+| 2 | `REMOTE_CMD_PREV` | `Prev` |
+| 3 | `REMOTE_CMD_PAUSE` | `Pause` |
+| 4 | `REMOTE_CMD_RESUME` | `Resume` |
+| 5 | `REMOTE_CMD_VOLUME_UP` | `VolumeUp` |
+| 6 | `REMOTE_CMD_VOLUME_DOWN` | `VolumeDown` |
+| 7 | `REMOTE_CMD_PLAY_TRACK` | `PlayTrack` (`arg` = track) |
+
+Packets of the wrong size and unknown codes (including 0) are ignored and
+logged. Valid ones are logged as `Remote: command C arg A (seq S)`.
+
+**Adding a command:** add it to `PlayerCmdType` and `handleCommand()` in
+`player.cpp`, append a code to `RemoteCmd` (never renumber), map it in
+`toPlayerCmd()` in `remote.cpp`, then copy `remote_protocol.h` to the remote.
+
+The receiver accepts packets from any sender and doesn't use `seq`; both
+boards must be on the same Wi-Fi channel (the default, since neither joins a
+network).
+
 ## How it works
 
-The firmware runs as three FreeRTOS tasks. They communicate only through
-queues and share no mutable state.
+The firmware runs as three FreeRTOS tasks, plus an ESP-NOW receive callback.
+They communicate only through queues and share no mutable state.
 
 ```console
             commands                      playback events
 console ───────────────▶ player ───────────────────────▶ leds
 (core 0)  playerQueue   (core 1)        ledsQueue        (core 0)
- USB Serial               DFPlayer UART                   ADC + WS2812B
+ USB Serial     ▲         DFPlayer UART                   ADC + WS2812B
+                │
+ESP-NOW ────────┘
+(Wi-Fi task, core 0)
 ```
 
 | Task | Core | Role |
@@ -132,6 +180,7 @@ console ───────────────▶ player ─────�
 | `player` | 1 | Owns the DFPlayer. Runs commands from its queue, polls module events (track finished, errors) and posts `Playing` / `Paused` / `VolumeChanged` to the LED queue. |
 | `console` | 0 | Reads USB Serial and turns key presses into player commands. |
 | `leds` | 0 | Samples the audio, detects level and beats, and drives the strip. |
+| ESP-NOW callback | 0 | Runs in the Wi-Fi driver's task. Validates remote packets and posts them to the player queue. |
 
 The `player` task has core 1 to itself because the DFPlayer UART interrupt is
 installed on the core that calls `begin()`. The `leds` task busy-waits while
@@ -215,6 +264,8 @@ Everything is set in `config.h`:
 | Upload fails: port busy | Close the Serial Monitor. |
 | No serial output or commands ignored | Enable **USB CDC On Boot**. |
 | LEDs barely react | Check the audio tap wiring, then tune with `DEBUG_LEVELS 1`. |
+| Remote shows `sin receptor` | `RECEIVER_MAC` on the remote doesn't match the MAC printed at boot, or the player is off. |
+| `Remote: ignored N-byte packet` | The remote has an old copy of `remote_protocol.h`; copy it again. |
 
 ## Files
 
@@ -225,3 +276,5 @@ Everything is set in `config.h`:
 | `player.h/.cpp` | DFPlayer task, command queue, playback state |
 | `console.h/.cpp` | Serial command task |
 | `leds.h/.cpp` | Audio analysis and LED rendering task |
+| `remote.h/.cpp` | ESP-NOW receiver for the remote |
+| `remote_protocol.h` | Wire format shared with `esp_remote` (source of truth) |
