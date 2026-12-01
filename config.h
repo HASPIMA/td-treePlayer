@@ -35,7 +35,8 @@
 #define WINDOW          128     // samples per analysis window (~16 ms)
 #define BASS_ALPHA      0.11f   // one-pole low-pass, cutoff ~140 Hz
 // The DFPlayer's DAC output scales with its volume (measured RMS at the ADC:
-// ~5 counts of noise, ~20 with music at volume 15, ~190 at volume 29), so all
+// ~5 counts of noise at volume 0, ~10 paused and ~13-20 with music at volume 15,
+// ~190 at volume 29), so all
 // thresholds are relative to a noise floor tracked at runtime.
 #define NOISE_MARGIN    1.2f    // treat up to this x noise floor as silence
 #define FLOOR_RISE      0.002f  // per-frame noise-floor rise (~10 s); it drops fast
