@@ -7,7 +7,7 @@
 
 // ---------- Playback defaults ----------
 #define DEFAULT_VOLUME       15  // 0..30
-#define VOLUME_STEP          2
+#define VOLUME_STEP          1
 #define FALLBACK_TRACK_COUNT 5   // used when the module can't report its file count
 
 // ---------- FreeRTOS ----------
@@ -28,7 +28,7 @@
 // with the ADC (biased to ~1.65 V, see treePlayer.ino for the circuit).
 #define AUDIO_PIN       7       // ADC1_CH6
 #define LED_PIN         8       // WS2812B DIN (through 330 ohm)
-#define NUM_LEDS        4
+#define NUM_LEDS        6
 #define LED_BRIGHTNESS  80      // 0..255 (keep low when powering from USB)
 
 #define SAMPLE_US       125     // 8 kHz sampling
