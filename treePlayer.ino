@@ -26,11 +26,16 @@
     n = next, p = previous, s = pause, r = resume,
     + = volume up, - = volume down, 1..9 = play /MP3/000N.mp3
 
+  Remote control: the esp_remote board sends the same commands over ESP-NOW
+  (see remote_protocol.h). The MAC to put in its RECEIVER_MAC is printed at boot.
+
   FreeRTOS tasks:
     player  (core 1) - owns the DFPlayer: runs commands from its queue, polls module events
     console (core 0) - reads Serial and posts commands to the player queue
     leds    (core 0) - samples the DFPlayer's analog output and drives the LED strip;
                        the player posts playback events (play/pause/volume) to its queue
+    ESP-NOW packets are received in the Wi-Fi driver's task (core 0) and posted
+    to the player queue (remote.cpp)
 */
 
 #include <Arduino.h>
@@ -38,6 +43,7 @@
 #include "player.h"
 #include "console.h"
 #include "leds.h"
+#include "remote.h"
 
 // ---------- Hardware ----------
 HardwareSerial dfSerial(1);
@@ -123,6 +129,9 @@ void setup() {
     != pdPASS) {
     halt(F("Failed to start LEDs task!"));
   }
+
+  // Not fatal: the serial console keeps working without the remote.
+  remoteBegin(playerQueue);
 }
 
 void loop() {
